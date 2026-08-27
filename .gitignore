@@ -74,5 +74,7 @@ crashlytics.properties
 crashlytics-build.properties
 fabric.properties
 
+.idea*
+
 # Cmake
 cmake-*
