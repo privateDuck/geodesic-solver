@@ -60,8 +60,81 @@ namespace grs {
         };
         explicit ImplicitMidpointIntegrator(const NewtonConfig newton_cfg) : newton_cfg_(newton_cfg) {}
 
-        IntegrationResult integrate(const IMetric&, const PhaseState&, ParticleClass,
-                                     Real, const IntegratorConfig&, const StopCondition&) const override;
+        IntegrationResult integrate(const IMetric& metric, const PhaseState& init_state, ParticleClass cls,
+                                     Real lamda_max, const IntegratorConfig& conf, const StopCondition& cond) const override
+        {
+            // Steps
+            // 1. Initial guess y(n+1) = y(n) + h * f(tn,yn)
+            // 2. Midpoint time tmid = tn + h/2
+            // 3. Midpoint state ymid = y(n) + y(n+1) / 2
+            // 4. f_mid = f(tmid, ymid)
+            // 5. new y(n+1) = y(n) + h * f_mid
+            // 6. Check convergence |new_y(n+1) - y(n+1)| < tolerance or max_iter reached
+            // 7. Set y(n+1) = new_y(n+1) and t = t + h
+
+            const Real step_size = conf.step_size;
+            Tensor1R x = init_state.x, p = init_state.p; // y
+            Tensor1R x1 = x, p1 = p; // y(n+1)
+            Real lambda = 0.0;
+            Real init_H = hamiltonian_value(differentiate(x, metric), p);
+            int integral_steps = 0;
+
+            IntegrationResult result;
+            result.states.resize(conf.max_steps);
+            result.lambda.resize(conf.max_steps);
+
+            while (true) {
+                // main integral
+                // 1
+                const auto jet = differentiate(x, metric);
+                const auto phase_derive = hamiltonian_rhs(jet, p);
+                x1 = x + step_size * phase_derive.dx;
+                p1 = p + step_size * phase_derive.dp;
+
+                for (int i = 0; i < newton_cfg_.max_iterations; ++i)
+                {
+                    // 2
+                    // Real lambda_mid = lambda + step_size * 0.5;
+                    // 3
+                    Tensor1R x_mid = 0.5 * (x + x1);
+                    Tensor1R p_mid = 0.5 * (p + p1);
+                    // 4
+                    const auto jet_mid = differentiate(x_mid, metric);
+                    const auto pd_mid = hamiltonian_rhs(jet_mid, p_mid);
+                    // 5
+                    Tensor1R x_new = x + step_size * pd_mid.dx;
+                    Tensor1R p_new = p + step_size * pd_mid.dp;
+                    // 6
+                    Real diff_x = Fastor::norm(x_new - x1) + Fastor::norm(p_new - p1);
+                    if (diff_x < newton_cfg_.convergence_tol || i == newton_cfg_.max_iterations - 1) {
+                        x = x_new;
+                        p = p_new;
+                        lambda += step_size;
+                        break;
+                    }
+                }
+
+                if (conf.renormalize_every > 0 && integral_steps % conf.renormalize_every == 0) {
+                    const auto met_jet = differentiate(x, metric);
+                    p = renormalize_momentum(met_jet, p, cls, 1.0);
+                }
+
+                result.lambda[integral_steps] = lambda;
+                result.states[integral_steps] = PhaseState{x, p};
+                result.max_hamiltonian_drift = std::max(result.max_hamiltonian_drift, std::abs(hamiltonian_value(jet, p) - init_H));
+
+                ++integral_steps;
+                if (integral_steps >= conf.max_steps ||
+                    lambda > conf.max_step_size ||
+                    lambda > lamda_max ||
+                    (cond && cond(PhaseState{x, p}, lambda))) {
+                    result.steps_taken = integral_steps;
+                    result.converged = (integral_steps < conf.max_steps && lambda <= lamda_max);
+                    break;
+                }
+            }
+            return result;
+        }
         std::string name() const override { return "ImplicitMidpoint"; }
 
     private:
