@@ -144,7 +144,7 @@ namespace grs {
         mutable adept::Stack stack_;
     };
 
-    inline MetricDifferentiator& get_threadsafe_mdf(const IMetric& metric) {
+    /*inline MetricDifferentiator& get_threadsafe_mdf(const IMetric& metric) {
         // One MetricDifferentiator per (thread, metric) pair, created lazily
         // the first time each thread touches each metric. thread_local gives
         // every worker thread its own map without any manual thread-id
@@ -165,7 +165,7 @@ namespace grs {
 
     inline void evaluate_dg_isolate_threadsafe(const IMetric& metric, const Tensor1R& x, Tensor2R& g, Tensor3<Real>& dg) {
         get_threadsafe_mdf(metric).eval_dg_isolated(x, g, dg);
-    }
+    }*/
 
     inline Tensor2R invert_metric(const Tensor2R& g) {
         // Gauss-Jordan elimination

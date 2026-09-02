@@ -2,7 +2,7 @@
 #ifndef GEODESIC_TYPES_HPP
 #define GEODESIC_TYPES_HPP
 
-#include "../include/adept/adept.h"
+//#include "../include/adept/adept.h"
 #include "../include/Fastor/Fastor.h"
 // --- Scalar types --------------------------------------------------------
 //
@@ -18,7 +18,7 @@
 
 namespace grs {
     using Real   = double;
-    using ADReal = adept::adouble;
+    using ADReal = float;
 
     template <typename T> using Tensor1 = Fastor::Tensor<T, 4>;
     template <typename T> using Tensor2 = Fastor::Tensor<T, 4, 4>;

@@ -30,7 +30,7 @@ namespace grs {
 
         virtual bool has_known_killing_vectors() const { return false; }
         virtual std::size_t killing_vector_count() const { return 0; }
-        virtual Tensor1R killing_vector(std::size_t /*index*/, const Tensor1R& /*x*/) const { return Tensor1R(); }
+        virtual Tensor1R killing_vector(std::size_t /*index*/, const Tensor1R& /*x*/) const { return {}; }
     };
 }
 
