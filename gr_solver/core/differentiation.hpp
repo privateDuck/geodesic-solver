@@ -62,7 +62,7 @@ namespace grs {
             else {
                 // Ensure THIS instance's stack is the one Adept records onto. See
                 // the threading contract note above.
-                stack_.activate();
+                /*stack_.activate();
                 Tensor1AD x_ad;
                 for (int a = 0; a < 4; ++a) x_ad(a) = x(a);
 
@@ -96,7 +96,7 @@ namespace grs {
                     for (int nu = 0; nu < 4; ++nu)
                         for (int a = 0; a < 4; ++a)
                             jet.dg(a, mu, nu) = jac[(mu * 4 + nu) * 4 + a];
-                }
+                }*/
             }
             if (metric_.has_closed_form_inverse()) {
                 metric_.inverse_components(x, jet.g_inv);
@@ -114,35 +114,74 @@ namespace grs {
         void eval_dg_isolated(const Tensor1R& x, Tensor2R& g, Tensor3<Real>& dg) const {
             // skips invert_metric()/propagate_inverse_derivative()
             // for callers (e.g. a Christoffel-only code path) that don't need dg_inv
-            stack_.activate();
+            if (metric_.has_analytical_gradient()) {
+                metric_.components(x, g);
+                metric_.gradient_components(x, dg);
+            }
+            else {
+                // Ensure THIS instance's stack is the one Adept records onto. See
+                // the threading contract note above.
+                /*stack_.activate();
+                Tensor1AD x_ad;
+                for (int a = 0; a < 4; ++a) x_ad(a) = x(a);
 
-            Tensor1AD x_ad;
-            for (int a = 0; a < 4; ++a) x_ad(a) = x(a);
-            stack_.new_recording();
+                // Clear the previous assignment step from the stack
+                stack_.new_recording();
+                Tensor2AD g_ad;
+                metric_.components(x_ad, g_ad);
 
-            Tensor2AD g_ad;
-            metric_.components(x_ad, g_ad);
+                // Register independent/dependent variables for the Jacobian
+                // Requires Tensor storage to be contiguous row-major, so
+                // &x_ad(0) / &g_ad(0,0) are valid starts of 4- and 16-element runs.
+                stack_.independent(&x_ad(0), 4);
+                stack_.dependent(&g_ad(0, 0), 16);
 
-            stack_.independent(&x_ad(0), 4);
-            stack_.dependent(&g_ad(0, 0), 16);
+                // Compute the Jacobian dg/dx
+                // Jacobian is (16 outputs) x (4 inputs). Forward mode costs one
+                // sweep per INPUT direction; reverse mode costs one sweep per
+                // OUTPUT. Since n_inputs(4) < n_outputs(16), forward is cheaper --
+                // jacobian_forward() fills row-major:
+                //   jac[output_index * n_inputs + input_index]
+                Real jac[16 * 4];
+                stack_.jacobian_forward(jac);
 
-            Real jac[16 * 4];
-            stack_.jacobian_forward(jac);
+                for (int mu = 0; mu < 4; ++mu) {
+                    for (int nu = 0; nu < 4; ++nu)
+                        jet.g(mu, nu) = g_ad(mu, nu).value();
+                }
 
-            for (int mu = 0; mu < 4; ++mu)
-                for (int nu = 0; nu < 4; ++nu)
-                    g(mu, nu) = g_ad(mu, nu).value();
-
-            for (int mu = 0; mu < 4; ++mu)
-                for (int nu = 0; nu < 4; ++nu)
-                    for (int a = 0; a < 4; ++a)
-                        dg(a, mu, nu) = jac[(mu * 4 + nu) * 4 + a];
+                // Reshape the flat Jacobian into dg(a, mu, nu) = d g_{mu nu} / d x^a
+                for (int mu = 0; mu < 4; ++mu) {
+                    for (int nu = 0; nu < 4; ++nu)
+                        for (int a = 0; a < 4; ++a)
+                            jet.dg(a, mu, nu) = jac[(mu * 4 + nu) * 4 + a];
+                }*/
+            }
         }
 
     private:
         const IMetric& metric_;
-        mutable adept::Stack stack_;
     };
+
+    inline MetricJet differentiate(const Tensor1R& x, const IMetric& metric) {
+        MetricJet jet;
+        jet.x = x;
+
+        if (metric.has_analytical_gradient()) {
+            metric.components(x, jet.g);
+            metric.gradient_components(x, jet.dg);
+        }
+        if (metric.has_closed_form_inverse()) {
+            metric.inverse_components(x, jet.g_inv);
+        }
+        else {
+            jet.g_inv = invert_metric(jet.g);
+        }
+
+        jet.dg_inv = propagate_inverse_derivative(jet.g_inv, jet.dg);
+
+        return jet;
+    }
 
     /*inline MetricDifferentiator& get_threadsafe_mdf(const IMetric& metric) {
         // One MetricDifferentiator per (thread, metric) pair, created lazily

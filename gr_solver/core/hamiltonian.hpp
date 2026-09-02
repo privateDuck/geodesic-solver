@@ -52,24 +52,20 @@ namespace grs {
         enum {i, j};
         using namespace Fastor;
         const auto K = cls == ParticleClass::Massive ? -mass * mass : 0.0;
-        const auto g0i = jet.g(0, seq(1, 3));
-        const auto gij = jet.g(seq(1, 3), seq(1, 3));
+        const auto g0i = jet.g(0, fseq<1, last>());
+        const auto gij = jet.g(fseq<1, last>(), fseq<1, last>());
+        const auto pi = p(fseq<1, last>());
         const auto A = jet.g(0, 0);
-        const auto B = evaluate(einsum<Index<i>, Index<i>>(g0i, p)).toscalar();
-        const auto C = evaluate(einsum<Index<i, j>, Index<i>, Index<j>>(gij, p, p)).toscalar() - K;
+        const auto B = evaluate(einsum<Index<i>, Index<i>>(g0i, pi)).toscalar();
+        const auto C = evaluate(einsum<Index<i, j>, Index<i>, Index<j>>(gij, pi, pi)).toscalar() - K;
 
         auto delta = B * B - 4.0 * A * C;
         if (delta < 0.0) throw std::runtime_error("Negative discriminant when solving for mass shell constraint");
         delta = std::sqrt(delta);
         const auto cd1 = (-B + delta) / (2.0 * A);
         const auto cd2 = -(B + delta) / (2.0 * A);
-        if (std::abs(cd1 - p(0)) < std::abs(cd2 - p(0))) {
-            auto p_new = p;
-            p_new(0) = cd1;
-            return p_new;
-        }
         auto p_new = p;
-        p_new(0) = cd2;
+        p_new(0) = std::abs(cd1 - p(0)) < std::abs(cd2 - p(0)) ? cd1 : cd2;
         return p_new;
     }
 
